@@ -9,6 +9,9 @@ public class Order {
     private String orderSn;
     private List<Long> productIds;
     private Integer totalAmount;
+    private Integer discountAmount;  // 优惠金额(单位:分)
+    private Integer finalAmount;      // 最终支付金额(单位:分)
+    private String appliedRule;       // 应用的促销规则描述
     private LocalDateTime createdAt;
 
     public Order() {
@@ -19,6 +22,9 @@ public class Order {
         this.orderSn = orderSn;
         this.productIds = productIds;
         this.totalAmount = totalAmount;
+        this.discountAmount = 0;
+        this.finalAmount = totalAmount;
+        this.appliedRule = null;
         this.createdAt = createdAt;
     }
 
@@ -60,5 +66,29 @@ public class Order {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public Integer getDiscountAmount() {
+        return discountAmount;
+    }
+
+    public void setDiscountAmount(Integer discountAmount) {
+        this.discountAmount = discountAmount;
+    }
+
+    public Integer getFinalAmount() {
+        return finalAmount;
+    }
+
+    public void setFinalAmount(Integer finalAmount) {
+        this.finalAmount = finalAmount;
+    }
+
+    public String getAppliedRule() {
+        return appliedRule;
+    }
+
+    public void setAppliedRule(String appliedRule) {
+        this.appliedRule = appliedRule;
     }
 }

@@ -1,5 +1,7 @@
 package com.example.mall.order;
 
+import com.example.mall.promotion.DiscountResult;
+import com.example.mall.promotion.PromotionService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -9,9 +11,11 @@ import java.util.Optional;
 public class OrderService {
 
     private final OrderRepository orderRepository;
+    private final PromotionService promotionService;
 
-    public OrderService(OrderRepository orderRepository) {
+    public OrderService(OrderRepository orderRepository, PromotionService promotionService) {
         this.orderRepository = orderRepository;
+        this.promotionService = promotionService;
     }
 
     public List<Order> listAll() {
@@ -23,7 +27,19 @@ public class OrderService {
     }
 
     public Order create(Order order) {
-        // 这里预留校验与扩展点，例如没有校验 productIds 是否为空
+        // 校验与扩展点
+        if (order.getTotalAmount() == null || order.getTotalAmount() <= 0) {
+            throw new IllegalArgumentException("订单金额必须大于0");
+        }
+            
+        // 计算满减优惠
+        DiscountResult discountResult = promotionService.calculateDiscount(order.getTotalAmount());
+            
+        // 设置优惠信息
+        order.setDiscountAmount(discountResult.getDiscountAmount());
+        order.setFinalAmount(discountResult.getFinalAmount());
+        order.setAppliedRule(discountResult.getAppliedRule());
+            
         return orderRepository.save(order);
     }
 
