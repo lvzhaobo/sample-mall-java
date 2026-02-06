@@ -347,6 +347,73 @@
             color: #1a1a1a;
         }
 
+        .discount {
+            font-weight: 600;
+            color: #ef4444;
+        }
+
+        .final-price {
+            font-weight: 700;
+            color: #10b981;
+        }
+
+        .promotion-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 32px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        }
+
+        .promotion-card h2 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .promotion-card .status {
+            display: inline-block;
+            background: rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 16px;
+            font-size: 14px;
+            margin-left: 12px;
+        }
+
+        .rules-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 16px;
+            margin-top: 24px;
+        }
+
+        .rule-card {
+            background: white;
+            padding: 24px;
+            border-radius: 8px;
+            border-left: 4px solid #3b82f6;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .rule-card .threshold {
+            font-size: 24px;
+            font-weight: 700;
+            color: #1a1a1a;
+            margin-bottom: 8px;
+        }
+
+        .rule-card .discount {
+            font-size: 32px;
+            font-weight: 900;
+            color: #ef4444;
+            margin-bottom: 8px;
+        }
+
+        .rule-card .rate {
+            color: #6b7280;
+            font-size: 14px;
+        }
+
         .action-btns {
             display: flex;
             gap: 8px;
@@ -363,6 +430,7 @@
         <div class="tabs">
             <button class="tab-btn active" onclick="switchTab('products')">商品管理</button>
             <button class="tab-btn" onclick="switchTab('orders')">订单管理</button>
+            <button class="tab-btn" onclick="switchTab('promotions')">春节满减活动</button>
         </div>
 
         <!-- 商品管理 -->
@@ -410,7 +478,10 @@
                         <th>ID</th>
                         <th>订单号</th>
                         <th>商品ID</th>
-                        <th>总金额(元)</th>
+                        <th>原价(元)</th>
+                        <th>优惠(元)</th>
+                        <th>实付(元)</th>
+                        <th>优惠规则</th>
                         <th>创建时间</th>
                         <th>操作</th>
                     </tr>
@@ -418,6 +489,19 @@
                 <tbody id="orders-tbody">
                 </tbody>
             </table>
+        </div>
+
+        <!-- 促销活动 -->
+        <div id="promotions-tab" class="tab-content">
+            <div class="toolbar">
+                <button class="btn" onclick="loadPromotions()">刷新活动信息</button>
+            </div>
+
+            <div id="promotions-loading" class="loading">加载中...</div>
+            
+            <div id="promotion-info" style="margin-top: 20px;">
+                <!-- 活动信息动态加载 -->
+            </div>
         </div>
     </div>
 
@@ -507,6 +591,8 @@
                 loadProducts();
             } else if (tab === 'orders') {
                 loadOrders();
+            } else if (tab === 'promotions') {
+                loadPromotions();
             }
         }
 
@@ -708,24 +794,34 @@
                 const orders = await response.json();
                 
                 if (orders.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">暂无订单数据</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="9" class="empty-state">暂无订单数据</td></tr>';
                 } else {
-                    tbody.innerHTML = orders.map(order => `
+                    tbody.innerHTML = orders.map(order => {
+                        const totalAmount = order.totalAmount || 0;
+                        const discountAmount = order.discountAmount || 0;
+                        const finalAmount = order.finalAmount || totalAmount;
+                        const appliedRule = order.appliedRule || '无优惠';
+                        
+                        return `
                         <tr>
                             <td>${order.id}</td>
                             <td>${order.orderSn}</td>
                             <td>${order.productIds.join(', ')}</td>
-                            <td class="price">¥${(order.totalAmount / 100).toFixed(2)}</td>
+                            <td class="price">¥${(totalAmount / 100).toFixed(2)}</td>
+                            <td class="discount">${discountAmount > 0 ? '-¥' + (discountAmount / 100).toFixed(2) : '¥0.00'}</td>
+                            <td class="final-price">¥${(finalAmount / 100).toFixed(2)}</td>
+                            <td><span class="badge ${discountAmount > 0 ? 'badge-success' : 'badge-warning'}">${appliedRule}</span></td>
                             <td>${new Date(order.createdAt).toLocaleString('zh-CN')}</td>
                             <td>
                                 <button class="btn btn-danger" onclick="deleteOrder(${order.id})">删除</button>
                             </td>
                         </tr>
-                    `).join('');
+                    `;
+                    }).join('');
                 }
             } catch (error) {
                 showToast('加载订单列表失败: ' + error.message, 'error');
-                tbody.innerHTML = '<tr><td colspan="6" class="empty-state">加载失败</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="empty-state">加载失败</td></tr>';
             } finally {
                 loading.classList.remove('active');
             }
@@ -796,6 +892,68 @@
                 }
             } catch (error) {
                 showToast('删除失败: ' + error.message, 'error');
+            }
+        }
+
+        // ==================== 促销活动管理 ====================
+
+        async function loadPromotions() {
+            const loading = document.getElementById('promotions-loading');
+            const container = document.getElementById('promotion-info');
+            
+            loading.classList.add('active');
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/promotions/active`);
+                const result = await response.json();
+                
+                if (result.code === 200 && result.data) {
+                    const promotion = result.data;
+                    
+                    // 渲染活动信息
+                    container.innerHTML = `
+                        <div class="promotion-card">
+                            <h2>
+                                ${promotion.name}
+                                <span class="status">${promotion.status === 'ACTIVE' ? '进行中' : promotion.status}</span>
+                            </h2>
+                            <p style="opacity: 0.9; margin-top: 12px;">
+                                🎉 当前活动共有 <strong>${promotion.rulesCount}</strong> 个满减档位，购物满足条件即可享受优惠！
+                            </p>
+                        </div>
+                        
+                        <h3 style="margin-bottom: 16px; color: #1a1a1a;">满减规则</h3>
+                        <div class="rules-grid">
+                            ${promotion.rules.map((rule, index) => {
+                                const rate = ((rule.discount / rule.threshold) * 100).toFixed(1);
+                                return `
+                                    <div class="rule-card">
+                                        <div class="threshold">满 ¥${rule.thresholdYuan.toFixed(0)}</div>
+                                        <div class="discount">-¥${rule.discountYuan.toFixed(0)}</div>
+                                        <div class="rate">优惠力度: ${rate}%</div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                        
+                        <div style="margin-top: 24px; padding: 16px; background: #f0f9ff; border-left: 4px solid #3b82f6; border-radius: 4px;">
+                            <h4 style="color: #1e40af; margin-bottom: 8px;">ℹ️ 使用说明</h4>
+                            <ul style="color: #1e40af; line-height: 1.8; margin-left: 20px;">
+                                <li>订单金额满足任意档位即可享受相应优惠</li>
+                                <li>系统会自动选择优惠力度最大的档位</li>
+                                <li>创建订单时优惠自动计算，无需手动领取</li>
+                                <li>请在订单管理页面查看优惠明细</li>
+                            </ul>
+                        </div>
+                    `;
+                } else {
+                    container.innerHTML = '<div class="empty-state">当前没有生效的促销活动</div>';
+                }
+            } catch (error) {
+                showToast('加载促销活动失败: ' + error.message, 'error');
+                container.innerHTML = '<div class="empty-state">加载失败</div>';
+            } finally {
+                loading.classList.remove('active');
             }
         }
     </script>
